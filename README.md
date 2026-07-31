@@ -1,6 +1,6 @@
 # YAD — Flow Launcher Plugin
 
-**YAD** созвучна со словом «яд», потому решил по приколу оставить) — плагин для [Flow Launcher](https://www.flowlauncher.com/), позволяющий скачивать треки, альбомы и плейлисты с Яндекс Музыки прямо из строки поиска. Все зависимости включены — ничего дополнительно устанавливать не нужно.
+**YAD** (yandex downloader) — плагин для [Flow Launcher](https://www.flowlauncher.com/), позволяющий скачивать треки, альбомы и плейлисты с Яндекс Музыки прямо из строки поиска. Все зависимости включены — ничего дополнительно устанавливать не нужно.
 
 Использует утилиту [yandex-music-downloader](https://github.com/llistochek/yandex-music-downloader) от [llistochek](https://github.com/llistochek).
 
