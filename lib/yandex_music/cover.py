@@ -4,7 +4,7 @@ from yandex_music import YandexMusicModel
 from yandex_music.utils import model
 
 if TYPE_CHECKING:
-    from yandex_music import ClientType, CoverDerivedColors, JSONType
+    from yandex_music import ClientType, CoverDerivedColors
 
 
 @model
@@ -48,27 +48,6 @@ class Cover(YandexMusicModel):
     def __post_init__(self) -> None:
         self._id_attrs = (self.prefix, self.version, self.uri, self.items_uri)
 
-    @classmethod
-    def de_json(cls, data: 'JSONType', client: 'ClientType') -> Optional['Cover']:
-        """Десериализация объекта.
-
-        Args:
-            data (:obj:`dict`): Поля и значения десериализуемого объекта.
-            client (:obj:`yandex_music.Client`): Клиент Yandex Music.
-
-        Returns:
-            :obj:`yandex_music.Cover`: Обложка.
-        """
-        if not cls.is_dict_model_data(data):
-            return None
-
-        cls_data = cls.cleanup_data(data, client)
-        from yandex_music import CoverDerivedColors
-
-        cls_data['derived_colors'] = CoverDerivedColors.de_json(cls_data.get('derived_colors'), client)
-
-        return cls(client=client, **cls_data)
-
     def get_url(self, index: int = 0, size: str = '200x200') -> str:
         """Возвращает URL обложки.
 
@@ -80,7 +59,7 @@ class Cover(YandexMusicModel):
             :obj:`str`: URL адрес.
         """
         uri = self.uri
-        if not uri:
+        if uri is None or uri == '':
             assert isinstance(self.items_uri, list)
             uri = self.items_uri[index]
 

@@ -1,5 +1,7 @@
 """Синхронный HTTP-клиент."""
 
+from http import HTTPStatus
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, Optional, Union
 
 from yandex_music.exceptions import NetworkError, TimedOutError
@@ -12,6 +14,7 @@ from yandex_music.utils.request_base import (
     TimeoutType,
     default_timeout,
 )
+from yandex_music.utils.schema_mismatch import set_current_endpoint
 
 if TYPE_CHECKING:
     from yandex_music import JSONType
@@ -37,6 +40,7 @@ class Request(RequestBase):
         client (:obj:`yandex_music.Client`, optional): Клиент Yandex Music.
         headers (:obj:`dict`, optional): Заголовки передаваемые с каждым запросом.
         proxy_url (:obj:`str`, optional): Прокси.
+        json_backend (:obj:`yandex_music.utils.json_backend.JsonBackend`, optional): JSON библиотека.
     """
 
     def _request_wrapper(self, *args: Any, **kwargs: Any) -> bytes:
@@ -62,6 +66,7 @@ class Request(RequestBase):
         """
         import requests
 
+        set_current_endpoint(*args[:2])
         kwargs = self._prepare_kwargs(kwargs)
 
         try:
@@ -71,11 +76,10 @@ class Request(RequestBase):
         except requests.RequestException as e:
             raise NetworkError(e) from e
 
-        if 200 <= resp.status_code <= 299:
-            return resp.content
+        if not HTTPStatus.OK <= resp.status_code < HTTPStatus.MULTIPLE_CHOICES:
+            self._handle_error_response(resp.status_code, resp.content)
 
-        self._handle_error_response(resp.status_code, resp.content)
-        return None
+        return resp.content
 
     def get(
         self, url: str, params: Optional[Dict[str, Any]] = None, timeout: 'TimeoutType' = default_timeout, **kwargs: Any
@@ -95,11 +99,12 @@ class Request(RequestBase):
         Raises:
             :class:`yandex_music.exceptions.YandexMusicError`: Базовое исключение библиотеки.
         """
+        headers = {**self.headers, **kwargs.pop('headers', {})}
         result = self._request_wrapper(
-            'GET', url, params=params, headers=self.headers, proxies=self.proxies, timeout=timeout, **kwargs
+            'GET', url, params=params, headers=headers, proxies=self.proxies, timeout=timeout, **kwargs
         )
         response = self._parse(result)
-        if response:
+        if response is not None:
             return response.get_result()
 
         return None
@@ -130,7 +135,7 @@ class Request(RequestBase):
             'POST', url, headers=self.headers, proxies=self.proxies, data=data, timeout=timeout, **kwargs
         )
         response = self._parse(result)
-        if response:
+        if response is not None:
             return response.get_result()
 
         return None
@@ -161,7 +166,7 @@ class Request(RequestBase):
             'PUT', url, headers=self.headers, proxies=self.proxies, json=json, timeout=timeout, **kwargs
         )
         response = self._parse(result)
-        if response:
+        if response is not None:
             return response.get_result()
 
         return None
@@ -192,7 +197,7 @@ class Request(RequestBase):
             'DELETE', url, headers=self.headers, proxies=self.proxies, json=json, timeout=timeout, **kwargs
         )
         response = self._parse(result)
-        if response:
+        if response is not None:
             return response.get_result()
 
         return None
@@ -228,5 +233,4 @@ class Request(RequestBase):
             :class:`yandex_music.exceptions.YandexMusicError`: Базовое исключение библиотеки.
         """
         result = self.retrieve(url, timeout=timeout, **kwargs)
-        with open(filename, 'wb') as f:
-            f.write(result)
+        _ = Path(filename).write_bytes(result)

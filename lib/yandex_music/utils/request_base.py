@@ -1,7 +1,8 @@
 """Основа HTTP-клиентов: общие таймауты, заголовки, обработка ответов."""
 
 import logging
-from typing import TYPE_CHECKING, Any, Dict, NoReturn, Optional, Union
+from http import HTTPStatus
+from typing import TYPE_CHECKING, Dict, NoReturn, Optional, TypeVar, Union, cast
 
 from yandex_music.exceptions import (
     BadRequestError,
@@ -10,7 +11,7 @@ from yandex_music.exceptions import (
     UnauthorizedError,
     YandexMusicError,
 )
-from yandex_music.utils.json_compat import loads as _json_loads
+from yandex_music.utils.json_backend import JsonBackend, get_default_json_backend
 from yandex_music.utils.normalize import _convert_camel_to_snake
 from yandex_music.utils.response import Response
 
@@ -33,6 +34,7 @@ class DefaultTimeout:
 
 default_timeout = DefaultTimeout()
 TimeoutType = Union[int, float, DefaultTimeout]
+_KwargsT = TypeVar('_KwargsT', bound=Dict[str, object])
 
 
 class RequestBase:
@@ -45,6 +47,8 @@ class RequestBase:
         client (:obj:`yandex_music.Client`, optional): Клиент Yandex Music.
         headers (:obj:`dict`, optional): Заголовки передаваемые с каждым запросом.
         proxy_url (:obj:`str`, optional): Прокси.
+        json_backend (:obj:`yandex_music.utils.json_backend.JsonBackend`, optional): JSON библиотека.
+            По умолчанию используется глобальная, см. :func:`yandex_music.utils.json_backend.get_default_json_backend`.
     """
 
     def __init__(
@@ -53,20 +57,33 @@ class RequestBase:
         headers: Optional[Dict[str, str]] = None,
         proxy_url: Optional[str] = None,
         timeout: 'TimeoutType' = default_timeout,
+        json_backend: Optional[JsonBackend] = None,
     ) -> None:
-        self.headers = headers or HEADERS.copy()
+        self._json_backend = json_backend
+        self.headers = headers if headers is not None and len(headers) > 0 else HEADERS.copy()
 
-        self._timeout = DEFAULT_TIMEOUT
+        self._timeout: Union[int, float] = DEFAULT_TIMEOUT
         self.set_timeout(timeout)
 
-        if client:
+        if client is not None:
             self.client = self.set_and_return_client(client)
 
         # aiohttp
         self.proxy_url = proxy_url
 
         # requests
-        self.proxies = {'http': proxy_url, 'https': proxy_url} if proxy_url else None
+        self.proxies = {'http': proxy_url, 'https': proxy_url} if proxy_url is not None and proxy_url != '' else None
+
+    @property
+    def json_backend(self) -> JsonBackend:
+        """:obj:`yandex_music.utils.json_backend.JsonBackend`: JSON библиотека для запросов и ответов."""
+        if self._json_backend is not None:
+            return self._json_backend
+        return get_default_json_backend()
+
+    @json_backend.setter
+    def json_backend(self, backend: Optional[JsonBackend]) -> None:
+        self._json_backend = backend
 
     def set_language(self, lang: str) -> None:
         """Добавляет заголовок языка для каждого запроса.
@@ -79,15 +96,16 @@ class RequestBase:
         """
         self.headers.update({'Accept-Language': lang})
 
-    def set_timeout(self, timeout: Union[int, float, object] = default_timeout) -> None:
+    def set_timeout(self, timeout: 'TimeoutType' = default_timeout) -> None:
         """Устанавливает время ожидания для всех запросов.
 
         Args:
             timeout (:obj:`int` | :obj:`float`): Время ожидания от сервера.
         """
-        self._timeout = timeout
         if isinstance(timeout, DefaultTimeout):
             self._timeout = DEFAULT_TIMEOUT
+        else:
+            self._timeout = timeout
 
     def set_authorization(self, token: str) -> None:
         """Добавляет заголовок авторизации для каждого запроса.
@@ -111,7 +129,7 @@ class RequestBase:
         """
         self.client = client
 
-        if self.client and self.client.token:
+        if self.client is not None and self.client.token is not None and self.client.token != '':
             self.set_authorization(self.client.token)
 
         return self.client
@@ -148,7 +166,7 @@ class RequestBase:
             :class:`yandex_music.exceptions.YandexMusicError`: Базовое исключение библиотеки.
         """
         try:
-            data = _json_loads(json_data)
+            data = self.json_backend.loads(json_data)
         except UnicodeDecodeError as e:
             logging.getLogger(__name__).debug('Logging raw invalid UTF-8 response:\n%r', json_data)
             raise YandexMusicError('Server response could not be decoded using UTF-8') from e
@@ -160,8 +178,11 @@ class RequestBase:
 
         return Response.de_json(data, self.client)
 
-    def _prepare_kwargs(self, kwargs: Dict[str, Any]) -> Dict[str, Any]:
+    def _prepare_kwargs(self, kwargs: _KwargsT) -> _KwargsT:
         """Подготовка аргументов для запроса.
+
+        Note:
+            Тело из ``json`` сериализуется через :attr:`json_backend` и передаётся в ``data``.
 
         Args:
             kwargs: Ключевые аргументы запроса.
@@ -169,13 +190,19 @@ class RequestBase:
         Returns:
             :obj:`dict`: Подготовленные аргументы.
         """
-        if 'headers' not in kwargs:
-            kwargs['headers'] = {}
-
-        kwargs['headers']['User-Agent'] = USER_AGENT
+        default_headers: Dict[str, str] = {}
+        headers = cast('Dict[str, str]', kwargs.setdefault('headers', default_headers))
+        headers['User-Agent'] = USER_AGENT
 
         if isinstance(kwargs['timeout'], DefaultTimeout):
             kwargs['timeout'] = self._timeout
+
+        body = kwargs.pop('json', None)
+        if body is not None:
+            if kwargs.get('data') is not None:
+                raise ValueError('data and json parameters can not be used at the same time')
+            kwargs['data'] = self.json_backend.dumps(body).encode('UTF-8')
+            kwargs['headers'] = {**headers, 'Content-Type': 'application/json'}
 
         return kwargs
 
@@ -195,21 +222,21 @@ class RequestBase:
         message = 'Unknown error'
         try:
             parse = self._parse(content)
-            if parse:
+            if parse is not None:
                 message = parse.get_error()
         except YandexMusicError:
             message = 'Unknown HTTPError'
 
-        if status_code in (401, 403):
+        if status_code in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN):
             raise UnauthorizedError(message)
-        if status_code == 400:
+        if status_code == HTTPStatus.BAD_REQUEST:
             raise BadRequestError(message)
-        if status_code == 404:
+        if status_code == HTTPStatus.NOT_FOUND:
             raise NotFoundError(message)
-        if status_code in (409, 413):
+        if status_code in (HTTPStatus.CONFLICT, HTTPStatus.REQUEST_ENTITY_TOO_LARGE):
             raise NetworkError(message)
 
-        if status_code == 502:
+        if status_code == HTTPStatus.BAD_GATEWAY:
             raise NetworkError('Bad Gateway')
 
         raise NetworkError(f'{message} ({status_code}): {content}')

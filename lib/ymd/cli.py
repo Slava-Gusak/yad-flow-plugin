@@ -61,6 +61,10 @@ def lyrics_format_arg(astr: str) -> core.LyricsFormat:
         raise ArgumentTypeError(f"Допустимые значения: {','.join(core.LyricsFormat)}")
 
 
+def get_artists(track: Track) -> str:
+    return ", ".join(map(lambda x: x['name'],track.artists))
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Загрузчик музыки с сервиса Яндекс.Музыка",
@@ -189,7 +193,8 @@ def main():
         help=show_default(
             "Поддерживает следующие заполнители:"
             " #number, #track-artist, #album-artist, #title,"
-            " #album, #year, #artist-id, #album-id, #track-id, #number-padded"
+            " #album, #year, #artist-id, #album-id, #track-id, #number-padded,"
+            " #disc-number, #disc-number-padded"
         ),
     )
 
@@ -242,7 +247,11 @@ def main():
         for album_id in album_ids:
             if full_album := client.albums_with_tracks(album_id):
                 if volumes := full_album.volumes:
-                    yield from itertools.chain.from_iterable(volumes)
+                    for volume in volumes:
+                        for track in volume:
+                            if track.albums:
+                                track.albums[0].volumes = volumes
+                            yield track
 
     total_track_count = None
     if args.artist_id is not None:
@@ -320,7 +329,7 @@ def main():
             progress_status = f"[{track_counter}/{total_track_count}] "
 
         if not track.available:
-            print(f"{progress_status}Трек {track.title} не доступен для скачивания")
+            print(f"{progress_status}Трек {get_artists(track)} - {track.title} не доступен для скачивания")
             continue
 
         save_path = args.dir / core.prepare_base_path(

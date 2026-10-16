@@ -1,9 +1,11 @@
 import logging
+from datetime import datetime, timezone
 from typing import Dict, Optional, Union
 
 from typing_extensions import TypeGuard
 
 from yandex_music import Album, Artist, JSONType, Playlist, Status, Track, YandexMusicObject
+from yandex_music.utils.schema_mismatch import SchemaMismatchHandler
 
 de_list = {
     'artist': Artist.de_list,
@@ -23,6 +25,11 @@ def is_dict(data: Optional[JSONType]) -> TypeGuard[Dict[str, JSONType]]:
     return isinstance(data, dict)
 
 
+def utc_now_iso() -> str:
+    """Текущее время в UTC в формате ISO 8601 с миллисекундами (например, `2024-01-01T12:00:00.000Z`)."""
+    return datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
+
+
 class ClientBase(YandexMusicObject):
     """Базовый класс клиента с объявлениями общих атрибутов.
 
@@ -34,6 +41,8 @@ class ClientBase(YandexMusicObject):
     token: Optional[str]
     base_url: str
     report_unknown_fields: bool
+    strict: bool
+    on_schema_mismatch: Optional[SchemaMismatchHandler]
     language: str
     device: str
     me: Optional[Status] = None

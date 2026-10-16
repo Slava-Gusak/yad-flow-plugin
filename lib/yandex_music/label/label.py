@@ -1,4 +1,6 @@
-from typing import TYPE_CHECKING, List, Optional, Union, cast
+from typing import TYPE_CHECKING, List, Optional, Sequence, Union, cast, overload
+
+from typing_extensions import Self, override
 
 from yandex_music import YandexMusicModel
 from yandex_music.utils import model
@@ -37,29 +39,17 @@ class Label(YandexMusicModel):
     def __post_init__(self) -> None:
         self._id_attrs = (self.id, self.name)
 
+    @overload
     @classmethod
-    def de_json(cls, data: 'JSONType', client: 'ClientType') -> Optional['Label']:
-        """Десериализация объекта.
+    def de_list(cls, data: List[str], client: 'ClientType') -> List[str]: ...
 
-        Args:
-            data (:obj:`dict`): Поля и значения десериализуемого объекта.
-            client (:obj:`yandex_music.Client`, optional): Клиент Yandex Music.
-
-        Returns:
-            :obj:`yandex_music.Label`: Лейбл.
-        """
-        if not cls.is_dict_model_data(data):
-            return None
-
-        cls_data = cls.cleanup_data(data, client)
-        from yandex_music import Link
-
-        cls_data['links'] = Link.de_list(cls_data.get('links'), client)
-
-        return cls(client=client, **cls_data)
+    @overload
+    @classmethod
+    def de_list(cls, data: 'JSONType', client: 'ClientType') -> Sequence[Self]: ...
 
     @classmethod
-    def de_list(cls, data: 'JSONType', client: 'ClientType') -> Union[List['Label'], List[str]]:
+    @override
+    def de_list(cls, data: 'JSONType', client: 'ClientType') -> Union[Sequence[Self], List[str]]:
         """Десериализация списка объектов.
 
         Args:

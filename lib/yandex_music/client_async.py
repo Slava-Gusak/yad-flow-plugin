@@ -20,9 +20,13 @@ from yandex_music._client_async.playlists import PlaylistsMixin
 from yandex_music._client_async.presaves import PresavesMixin
 from yandex_music._client_async.queue import QueueMixin
 from yandex_music._client_async.radio import RadioMixin
+from yandex_music._client_async.rotor_sessions import RotorSessionsMixin
 from yandex_music._client_async.search import SearchMixin
 from yandex_music._client_async.tracks import TracksMixin
+from yandex_music._client_async.wave import WaveMixin
+from yandex_music.utils.json_backend import JsonBackend
 from yandex_music.utils.request_async import Request
+from yandex_music.utils.schema_mismatch import SchemaMismatchHandler
 
 logging.getLogger(__name__).addHandler(logging.NullHandler())
 
@@ -41,6 +45,8 @@ class ClientAsync(
     SearchMixin,
     PlaylistsMixin,
     RadioMixin,
+    RotorSessionsMixin,
+    WaveMixin,
     ArtistsMixin,
     LikesMixin,
     MetatagsMixin,
@@ -65,6 +71,8 @@ class ClientAsync(
         device (:obj:`str`): Строка, содержащая сведения об устройстве, с которого выполняются запросы.
         report_unknown_fields (:obj:`bool`): Включены ли предупреждения о неизвестных полях от API,
             которых нет в библиотеке.
+        strict (:obj:`bool`): Вызывать ли исключение при отсутствии обязательных полей в ответе API.
+        on_schema_mismatch (:obj:`Callable`, optional): Обработчик расхождений моделей с ответами API.
 
     Args:
         token (:obj:`str`, optional): Уникальный ключ для аутентификации.
@@ -74,6 +82,13 @@ class ClientAsync(
         language (:obj:`str`, optional): Язык, на котором будут приходить ответы от API. По умолчанию русский.
         report_unknown_fields (:obj:`bool`, optional): Включить предупреждения о неизвестных полях от API,
             которых нет в библиотеке.
+        strict (:obj:`bool`, optional): Вызывать :class:`yandex_music.exceptions.SchemaMismatchError` при отсутствии
+            обязательных полей в ответе API. По умолчанию такие поля заполняются ``None``, а в лог пишется отчёт.
+        on_schema_mismatch (:obj:`Callable`, optional): Обработчик расхождений моделей с ответами API, принимающий
+            :class:`yandex_music.utils.schema_mismatch.SchemaMismatch`. Заменяет предупреждение в лог.
+            Вызывается один раз на модель и набор полей за процесс.
+        json_backend (:obj:`yandex_music.utils.json_backend.JsonBackend`, optional): JSON библиотека.
+            Если передан вместе с `request`, заменяет его JSON библиотеку. По умолчанию используется глобальная.
     """
 
     __notice_displayed = True  # больше не используется
@@ -85,6 +100,9 @@ class ClientAsync(
         request: Optional[Request] = None,
         language: str = 'ru',
         report_unknown_fields: bool = False,
+        json_backend: Optional[JsonBackend] = None,
+        strict: bool = False,
+        on_schema_mismatch: Optional[SchemaMismatchHandler] = None,
     ) -> None:
         if not ClientAsync.__notice_displayed:
             print(f'Yandex Music API v{__version__}, {__copyright__}')
@@ -100,12 +118,17 @@ class ClientAsync(
         self.base_url = base_url
 
         self.report_unknown_fields = report_unknown_fields
+        self.strict = strict
+        self.on_schema_mismatch = on_schema_mismatch
 
-        if request:
+        if request is not None:
             self._request = request
-            self._request.set_and_return_client(self)
+            _ = self._request.set_and_return_client(self)
         else:
             self._request = Request(self)
+
+        if json_backend is not None:
+            self._request.json_backend = json_backend
 
         self.language = language
         self._request.set_language(self.language)
@@ -114,7 +137,7 @@ class ClientAsync(
             'os=Python; os_version=; manufacturer=Marshal; model=Yandex Music API; clid=; device_id=random; uuid=random'
         )
 
-        self.me: Optional['Status'] = None
+        self.me: Optional[Status] = None
         self.account_uid: Optional[int] = None
 
     @property

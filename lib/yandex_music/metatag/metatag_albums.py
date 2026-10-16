@@ -1,6 +1,8 @@
 from dataclasses import field
 from typing import TYPE_CHECKING, Iterator, List, Optional
 
+from typing_extensions import override
+
 from yandex_music import YandexMusicModel
 from yandex_music.utils import model
 
@@ -8,7 +10,6 @@ if TYPE_CHECKING:
     from yandex_music import (
         Album,
         ClientType,
-        JSONType,
         MetatagSortByValue,
         MetatagTitle,
         Pager,
@@ -45,6 +46,7 @@ class MetatagAlbums(YandexMusicModel):
     def __post_init__(self) -> None:
         self._id_attrs = (self.id, self.pager, self.albums)
 
+    @override
     def __getitem__(self, item: int) -> 'Album':
         return self.albums[item]
 
@@ -53,27 +55,3 @@ class MetatagAlbums(YandexMusicModel):
 
     def __len__(self) -> int:
         return len(self.albums)
-
-    @classmethod
-    def de_json(cls, data: 'JSONType', client: 'ClientType') -> Optional['MetatagAlbums']:
-        """Десериализация объекта.
-
-        Args:
-            data (:obj:`dict`): Поля и значения десериализуемого объекта.
-            client (:obj:`yandex_music.Client`, optional): Клиент Yandex Music.
-
-        Returns:
-            :obj:`yandex_music.MetatagAlbums`: Страница списка альбомов метатега.
-        """
-        if not cls.is_dict_model_data(data):
-            return None
-
-        cls_data = cls.cleanup_data(data, client)
-        from yandex_music import Album, MetatagSortByValue, MetatagTitle, Pager
-
-        cls_data['title'] = MetatagTitle.de_json(cls_data.get('title'), client)
-        cls_data['pager'] = Pager.de_json(cls_data.get('pager'), client)
-        cls_data['albums'] = Album.de_list(cls_data.get('albums'), client)
-        cls_data['sort_by_values'] = MetatagSortByValue.de_list(cls_data.get('sort_by_values'), client)
-
-        return cls(client=client, **cls_data)

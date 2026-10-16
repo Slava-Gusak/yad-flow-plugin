@@ -2,11 +2,11 @@
 # THIS IS AUTO GENERATED COPY OF yandex_music/_client_async/tracks.py. DON'T EDIT IT BY HANDS #
 ###############################################################################################
 
-from datetime import datetime
 from typing import TYPE_CHECKING, Any, List, Optional, Sequence, Union
 
 from yandex_music import (
     DownloadInfo,
+    FileInfo,
     ShotEvent,
     SimilarTracks,
     Supplement,
@@ -17,8 +17,10 @@ from yandex_music import (
 )
 from yandex_music._client import log
 from yandex_music._client._batch import _BatchMixin
-from yandex_music._client_base import is_dict
-from yandex_music.utils.sign_request import get_sign_request
+from yandex_music._client_base import is_dict, utc_now_iso
+from yandex_music.utils.sign_request import DESKTOP_CLIENT, get_file_info_sign, get_sign_request
+
+FILE_INFO_CODECS = ['flac', 'flac-mp4', 'aac-mp4', 'he-aac-mp4', 'aac', 'he-aac', 'mp3']
 
 if TYPE_CHECKING:
     from yandex_music.utils.request import Request
@@ -84,6 +86,61 @@ class TracksMixin(_BatchMixin):
         result = self._request.get(url, *args, **kwargs)
 
         return DownloadInfo.de_list(result, self, get_direct_links)
+
+    @log
+    def tracks_file_info(
+        self,
+        track_id: Union[str, int],
+        quality: str = 'lossless',
+        codecs: Optional[List[str]] = None,
+        transport: str = 'raw',
+        **kwargs: Any,
+    ) -> Optional[FileInfo]:
+        """Получение информации о файле трека, в том числе в lossless качестве.
+
+        Note:
+            Для работы с методом необходима авторизация. Для `lossless` нужна подписка.
+
+            Известные значения для аргумента `quality`: `lossless`, `hq`, `nq`.
+
+            Известные значения для аргумента `transport`: `raw`, `encraw`. Файл в `encraw` расшифровывается при
+            загрузке через :class:`yandex_music.FileDownloadInfo`, для этого нужен пакет `cryptography`.
+
+            Сервер сам выбирает кодек из переданных, отдавая предпочтение `quality`. Если трек недоступен в
+            запрошенном качестве, вернётся лучший доступный вариант.
+
+        Args:
+            track_id (:obj:`str` | :obj:`int`): Уникальный идентификатор трека.
+            quality (:obj:`str`, optional): Качество.
+            codecs (:obj:`list` из :obj:`str`, optional): Допустимые кодеки. По умолчанию все известные.
+            transport (:obj:`str`, optional): Способ доставки файла.
+            **kwargs: Произвольные именованные аргументы (будут переданы в запрос).
+
+        Returns:
+            :obj:`yandex_music.FileInfo` | :obj:`None`: Информация о файле трека.
+
+        Raises:
+            :class:`yandex_music.exceptions.UnauthorizedError`: Метод вызван без авторизации или подпись неверна.
+            :class:`yandex_music.exceptions.YandexMusicError`: Базовое исключение библиотеки.
+        """
+        url = f'{self.base_url}/get-file-info'
+
+        if codecs is None:
+            codecs = FILE_INFO_CODECS
+
+        sign = get_file_info_sign(track_id, quality, codecs, transport)
+        params = {
+            'ts': sign.timestamp,
+            'trackId': track_id,
+            'quality': quality,
+            'codecs': ','.join(codecs),
+            'transports': transport,
+            'sign': sign.value,
+        }
+
+        result = self._request.get(url, params=params, headers={'X-Yandex-Music-Client': DESKTOP_CLIENT}, **kwargs)
+
+        return FileInfo.de_json(result, self)
 
     @log
     def track_supplement(self, track_id: Union[str, int], *args: Any, **kwargs: Any) -> Optional[Supplement]:
@@ -185,8 +242,8 @@ class TracksMixin(_BatchMixin):
         uid: Optional[int] = None,
         timestamp: Optional[str] = None,
         track_length_seconds: int = 0,
-        total_played_seconds: int = 0,
-        end_position_seconds: int = 0,
+        total_played_seconds: float = 0,
+        end_position_seconds: float = 0,
         client_now: Optional[str] = None,
         *args: Any,
         **kwargs: Any,
@@ -203,8 +260,8 @@ class TracksMixin(_BatchMixin):
             uid (:obj:`int`, optional): Уникальный идентификатор пользователя.
             timestamp (:obj:`str`, optional): Текущая дата и время в ISO.
             track_length_seconds (:obj:`int`, optional): Продолжительность трека в секундах.
-            total_played_seconds (:obj:`int`, optional): Сколько было всего воспроизведено трека в секундах.
-            end_position_seconds (:obj:`int`, optional): Окончательное значение воспроизведенных секунд.
+            total_played_seconds (:obj:`float`, optional): Сколько было всего воспроизведено трека в секундах.
+            end_position_seconds (:obj:`float`, optional): Окончательное значение воспроизведенных секунд.
             client_now (:obj:`str`, optional): Текущая дата и время клиента в ISO.
             *args: Произвольные аргументы (будут переданы в запрос).
             **kwargs: Произвольные именованные аргументы (будут переданы в запрос).
@@ -220,19 +277,25 @@ class TracksMixin(_BatchMixin):
 
         url = f'{self.base_url}/play-audio'
 
+        if timestamp is None or timestamp == '':
+            timestamp = utc_now_iso()
+
+        if client_now is None or client_now == '':
+            client_now = utc_now_iso()
+
         data = {
             'track-id': track_id,
             'from-cache': str(from_cache),
             'from': from_,
-            'play-id': play_id or '',
+            'play-id': play_id if play_id is not None else '',
             'uid': uid,
-            'timestamp': timestamp or f'{datetime.now().isoformat()}Z',
+            'timestamp': timestamp,
             'track-length-seconds': track_length_seconds,
             'total-played-seconds': total_played_seconds,
             'end-position-seconds': end_position_seconds,
             'album-id': album_id,
             'playlist-id': playlist_id,
-            'client-now': client_now or f'{datetime.now().isoformat()}Z',
+            'client-now': client_now,
         }
 
         result = self._request.post(url, data, *args, **kwargs)
@@ -294,7 +357,7 @@ class TracksMixin(_BatchMixin):
 
         result = self._request.get(url, params, *args, **kwargs)
 
-        # TODO (MarshalX) судя по всему ручка ещё возвращает рекламу после треков для пользователей без подписки.
+        # TODO(MarshalX): судя по всему ручка ещё возвращает рекламу после треков для пользователей без подписки.
         #  https://github.com/MarshalX/yandex-music-api/issues/557
         if is_dict(result):
             return ShotEvent.de_json(result.get('shotEvent'), self)
@@ -346,6 +409,8 @@ class TracksMixin(_BatchMixin):
 
     #: Псевдоним для :attr:`tracks_download_info`
     tracksDownloadInfo = tracks_download_info
+    #: Псевдоним для :attr:`tracks_file_info`
+    tracksFileInfo = tracks_file_info
     #: Псевдоним для :attr:`track_supplement`
     trackSupplement = track_supplement
     #: Псевдоним для :attr:`tracks_lyrics`

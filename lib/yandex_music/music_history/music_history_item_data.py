@@ -1,5 +1,7 @@
 from typing import TYPE_CHECKING, Optional, Union
 
+from typing_extensions import override
+
 from yandex_music import YandexMusicModel
 from yandex_music.utils import model
 
@@ -32,6 +34,7 @@ class MusicHistoryItemData(YandexMusicModel):
         self._id_attrs = (self.item_id,)
 
     @classmethod
+    @override
     def de_json(
         cls,
         data: 'JSONType',
@@ -55,13 +58,12 @@ class MusicHistoryItemData(YandexMusicModel):
         cls_data = cls.cleanup_data(data, client)
         from yandex_music import Track
         from yandex_music.music_history.music_history_context_full_model import MusicHistoryContextFullModel
-        from yandex_music.music_history.music_history_item_id import MusicHistoryItemId
 
-        cls_data['item_id'] = MusicHistoryItemId.de_json(cls_data.get('item_id'), client)
+        cls_data = cls.de_nested(cls_data, client)
 
         if item_type == 'track':
             cls_data['full_model'] = Track.de_json(cls_data.get('full_model'), client)
         else:
             cls_data['full_model'] = MusicHistoryContextFullModel.de_json(cls_data.get('full_model'), client)
 
-        return cls(client=client, **cls_data)
+        return cls.construct(cls_data, client)

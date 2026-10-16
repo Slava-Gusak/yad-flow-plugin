@@ -85,7 +85,7 @@ class LandingMixin(ClientBase):
         params: Dict[str, Any] = {'blocks': blocks, 'eitherUserId': '10254713668400548221'}
 
         result = self._request.get(url, params, *args, **kwargs)
-        # TODO (MarshalX) что тут делает константа с чьим-то User ID
+        # TODO(MarshalX): что тут делает константа с чьим-то User ID
         #  https://github.com/MarshalX/yandex-music-api/issues/553
 
         return Landing.de_json(result, self)
@@ -111,7 +111,7 @@ class LandingMixin(ClientBase):
         """
         url = f'{self.base_url}/landing3/chart'
 
-        if chart_option:
+        if chart_option != '':
             url = f'{url}/{chart_option}'
 
         result = self._request.get(url, *args, **kwargs)

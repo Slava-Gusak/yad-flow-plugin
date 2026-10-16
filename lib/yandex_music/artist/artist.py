@@ -1,17 +1,23 @@
 from typing import TYPE_CHECKING, Any, List, Optional, Union
 
+from typing_extensions import override
+
 from yandex_music import YandexMusicModel
 from yandex_music.exceptions import IdMissingError
 from yandex_music.utils import model
 
 if TYPE_CHECKING:
     from yandex_music import (
+        AlbumActionButton,
         ArtistAlbums,
+        ArtistDonationInfo,
         ArtistTracks,
+        ArtistTrailerStatus,
         ClientType,
         ContentRestrictions,
         Counts,
         Cover,
+        CoverDerivedColors,
         Description,
         JSONType,
         Link,
@@ -59,6 +65,11 @@ class Artist(YandexMusicModel):
         disclaimers (:obj:`list` из :obj:`str`, optional): Дисклеймеры, например ["foreignAgent"].
         content_restrictions (:obj:`yandex_music.ContentRestrictions`, optional): Ограничения контента.
         cutout_cover (:obj:`yandex_music.Cover`, optional): Вырезанная обложка артиста.
+        derived_colors (:obj:`yandex_music.CoverDerivedColors`, optional): Производные цвета обложки артиста.
+        action_button (:obj:`yandex_music.AlbumActionButton`, optional): Кнопка-действие для перехода по ссылке.
+        donation_info (:obj:`yandex_music.ArtistDonationInfo`, optional): Ссылка на донат артисту.
+        has_trailer (:obj:`bool`, optional): Есть ли у артиста трейлер.
+        trailer (:obj:`yandex_music.ArtistTrailerStatus`, optional): Доступность трейлера артиста.
         client (:obj:`yandex_music.Client`): Клиент Yandex Music.
     """
 
@@ -95,6 +106,11 @@ class Artist(YandexMusicModel):
     disclaimers: Optional[List[str]] = None
     content_restrictions: Optional['ContentRestrictions'] = None
     cutout_cover: Optional['Cover'] = None
+    derived_colors: Optional['CoverDerivedColors'] = None
+    action_button: Optional['AlbumActionButton'] = None
+    donation_info: Optional['ArtistDonationInfo'] = None
+    has_trailer: Optional[bool] = None
+    trailer: Optional['ArtistTrailerStatus'] = None
     client: Optional['ClientType'] = None
 
     def __post_init__(self) -> None:
@@ -326,6 +342,7 @@ class Artist(YandexMusicModel):
         return await self.client.artists_direct_albums(self.id_required, page, page_size, sort_by, *args, **kwargs)
 
     @classmethod
+    @override
     def de_json(cls, data: 'JSONType', client: 'ClientType') -> Optional['Artist']:
         """Десериализация объекта.
 
@@ -339,33 +356,23 @@ class Artist(YandexMusicModel):
         if not cls.is_dict_model_data(data):
             return None
 
-        cls_data = cls.cleanup_data(data, client)
-        from yandex_music import ContentRestrictions, Counts, Cover, Description, Link, Ratings, Track
-
-        cls_data['cover'] = Cover.de_json(cls_data.get('cover'), client)
-        cls_data['cutout_cover'] = Cover.de_json(cls_data.get('cutout_cover'), client)
-        cls_data['ratings'] = Ratings.de_json(cls_data.get('ratings'), client)
-        cls_data['counts'] = Counts.de_json(cls_data.get('counts'), client)
-        cls_data['links'] = Link.de_list(cls_data.get('links'), client)
-        cls_data['popular_tracks'] = Track.de_list(cls_data.get('popular_tracks'), client)
-        cls_data['description'] = Description.de_json(cls_data.get('description'), client)
-        cls_data['content_restrictions'] = ContentRestrictions.de_json(cls_data.get('content_restrictions'), client)
+        cls_data = cls.de_nested(cls.cleanup_data(data, client), client)
 
         # Мне всё равно как в яндухе на клиентах солвят свой бэковский костыль
         decomposed = cls_data.get('decomposed')
         if isinstance(decomposed, list):
-            decomposed_items: List[Union[str, 'Artist']] = []
+            decomposed_items: List[Union[str, Artist]] = []
             for part in decomposed:
                 if isinstance(part, str):
                     decomposed_items.append(part)
                 elif isinstance(part, dict):
                     artist = Artist.de_json(part, client)
-                    if artist:
+                    if artist is not None:
                         decomposed_items.append(artist)
 
             cls_data['decomposed'] = decomposed_items
 
-        return cls(client=client, **cls_data)  # type: ignore
+        return cls.construct(cls_data, client)
 
     # camelCase псевдонимы
 

@@ -1,0 +1,57 @@
+body:
+    - type: inputWithFolderBtn
+      attributes:
+          name: download_dir
+          label: "Папка загрузки / Download folder:"
+          description: "Можно использовать переменные окружения, например %USERPROFILE%"
+          defaultValue: "%USERPROFILE%\\Music\\YandexMusic"
+    - type: dropdown
+      attributes:
+          name: quality
+          label: "Качество / Quality:"
+          defaultValue: "FLAC"
+          options:
+              - FLAC
+              - AAC 192 kbps
+              - AAC 64 kbps
+    - type: dropdown
+      attributes:
+          name: lyrics_format
+          label: "Тексты песен / Lyrics:"
+          description: "none — не сохранять, text — обычный текст, lrc — с таймингами"
+          defaultValue: "none"
+          options:
+              - none
+              - text
+              - lrc
+    - type: checkbox
+      attributes:
+          name: skip_existing
+          label: "Пропускать уже скачанные треки / Skip existing tracks"
+          defaultValue: true
+    - type: checkbox
+      attributes:
+          name: open_folder_after
+          label: "Открывать папку после загрузки / Open folder after download"
+          defaultValue: false
+    - type: checkbox
+      attributes:
+          name: playlist_folder
+          label: "Плейлист — в отдельную папку / Playlist into its own folder"
+          description: "Треки плейлиста сохраняются в <папка загрузки>/<название плейлиста>/Артист - Название"
+          defaultValue: true
+    - type: checkbox
+      attributes:
+          name: only_music
+          label: "Артист: только музыка / Artist: music only"
+          description: "Пропускать подкасты и аудиокниги при скачивании артиста"
+          defaultValue: false
+    - type: checkbox
+      attributes:
+          name: stick_to_artist
+          label: "Артист: только его альбомы / Artist: own albums only"
+          description: "Не скачивать сборники и альбомы других исполнителей, где он участвует"
+          defaultValue: false
+    - type: textBlock
+      attributes:
+          description: "Токен задаётся командой «yad y0_...» и хранится в config.json в зашифрованном виде (Windows DPAPI). Сброс: «yad reset token»."
